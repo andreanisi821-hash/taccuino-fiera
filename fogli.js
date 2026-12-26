@@ -64,9 +64,9 @@ export async function leggiExcel(blob) {
 
 export function leggiTesto(t) {
   t = t.replace(/^\ufeff/, '');
-  const prime = t.split(/\r?\n/).slice(0, 15).join('\n');
-  const sep = ['\t', ';', '|', ','].map((s) => [s, prime.split(s).length]).sort((a, b) => b[1] - a[1])[0];
-  const s = sep[1] > 1 ? sep[0] : '\u0000';
+  // Vale come separatore solo se c'è in quasi tutte le righe: "Rossi, Bianchi & C." resta un nome
+  const prime = t.split(/\r?\n/).filter((x) => x.trim()).slice(0, 15);
+  const s = ['\t', ';', '|', ','].find((x) => prime.length && prime.filter((r) => r.includes(x)).length >= prime.length * 0.8) ?? '\u0000';
   const righe = [[]]; let c = '', q = false;
   for (let i = 0; i < t.length; i++) {
     const x = t[i];
@@ -89,27 +89,27 @@ export async function leggiFileElenco(f) {
   return leggiTesto(t);
 }
 
-const CAMPI = [
-  ['nome', /^(nome|nominativ|espositor|aziend|ragione|ditta|fornitor|marchi|brand|exhibitor|company|name|societa)/],
-  ['pad', /^(pad|hall|area)/],
-  ['num', /^(stand|n |n$|num|nr|posteggio|booth|posizione)/],
-  ['reparto', /^(reparto|categor|settore|merceolog|sector|tipolog)/],
-];
-export function colonne(righe) {
+const NOME = /^(nome|nominativ|espositor|aziend|ragione|ditta|fornitor|marchi|brand|exhibitor|company|name|societa)/;
+const ALTRE = /^(pad|hall|area|stand|n |n$|num|nr|posteggio|booth|posizione|reparto|categor|settore|merceolog|sector|tipolog|citta|paese|provincia|nazione|country|sito|web|mail|email|telefono|note)/;
+const SOLA = /^((nome|elenco|lista) )?(degli |dello |dei )?(stand|nome|nomi|espositor[ei]|aziend[ae]|fornitor[ei]|ditt[ae]|marchi[oe]?|brand|ragione sociale|exhibitors?|company|name)$/;
+// Serve solo il nome dell'espositore: trova la sua colonna, con o senza intestazione
+function colonnaNome(righe) {
   for (let i = 0; i < Math.min(10, righe.length); i++) {
-    const m = {};
-    righe[i].forEach((c, j) => { const n = norm(c); if (n.length > 34) return; for (const [k, re] of CAMPI) if (!(k in m) && re.test(n)) { m[k] = j; break; } });
-    if ('nome' in m && (Object.keys(m).length > 1 || righe[i].filter(Boolean).length === 1)) return { m, da: i + 1 };
+    const r = righe[i].map(norm), piene = r.filter(Boolean);
+    if (piene.length === 1 && SOLA.test(piene[0])) return { col: r.indexOf(piene[0]), da: i + 1 };
+    const col = r.findIndex((n) => n.length < 35 && NOME.test(n));
+    if (col >= 0 && piene.every((n) => !/\d/.test(n)) && r.some((n, j) => j !== col && n.length < 35 && ALTRE.test(n))) return { col, da: i + 1 };
   }
-  return { m: { nome: 0, pad: 1, num: 2, reparto: 3 }, da: 0 };
+  // Senza intestazione: la prima colonna fatta di parole, non di numeri o sigle
+  const n = Math.max(0, ...righe.map((r) => r.length));
+  for (let j = 0; j < n; j++) {
+    const v = righe.map((r) => String(r[j] ?? '').trim()).filter(Boolean);
+    const parole = v.filter((x) => /[a-z]{2}/.test(norm(x).replace(/^(padiglione|pad|stand|hall|n)\b/, '')));
+    if (v.length >= righe.length / 2 && parole.length >= v.length / 2) return { col: j, da: 0 };
+  }
+  return { col: 0, da: 0 };
 }
 export function elencoDaRighe(righe) {
-  const { m, da } = colonne(righe);
-  const g = (r, k) => (k in m ? r[m[k]] ?? '' : '').replace(/\s+/g, ' ').trim();
-  return righe.slice(da).map((r) => ({
-    nome: g(r, 'nome').slice(0, 120),
-    pad: g(r, 'pad').replace(/^(padiglione|pad\.?|hall)\s*/i, '').slice(0, 20),
-    num: g(r, 'num').replace(/^(stand|n\.)\s*/i, '').slice(0, 30),
-    reparto: g(r, 'reparto').slice(0, 60),
-  })).filter((x) => x.nome);
+  const r = righe.filter((x) => x.some(Boolean)), { col, da } = colonnaNome(r);
+  return r.slice(da).map((x) => ({ nome: String(x[col] ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) })).filter((x) => x.nome);
 }

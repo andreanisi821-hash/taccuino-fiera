@@ -32,8 +32,5 @@ export function somiglia(x, y) {
   return m >= 4 && distanza(x1, y1) <= (m < 10 ? 1 : 2) ? 1 : 0;
 }
 export const simili = (nome, stand, escluso) => norm(nome).length < 3 ? [] : stand.filter((s) => s.id !== escluso).map((s) => [somiglia(nome, s.nome), s]).filter((x) => x[0]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
-export const ordina = (a, b) => {
-  const c = (x, y) => (!x - !y) || String(x).localeCompare(String(y), 'it', { numeric: true, sensitivity: 'base' });
-  return c(a.pad, b.pad) || c(a.num, b.num) || c(a.nome, b.nome);
-};
+export const ordina = (a, b) => a.nome.localeCompare(b.nome, 'it', { numeric: true, sensitivity: 'base' });
 export const nomeFile = (s, max = 40) => (String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max) || 'senza-nome');

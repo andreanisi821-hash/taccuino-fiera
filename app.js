@@ -4,7 +4,7 @@ import { esc, leggiFileElenco, leggiTesto, elencoDaRighe } from './fogli.js';
 import { nuovoId, preparaFoto, apriCamera, avviaRec, recAttiva, vocaliInterrotti, durataTesto, leggiFile } from './media.js';
 import { esporta, ripristina, ora, giorno } from './copia.js';
 
-export const VERSIONE = '1.0.0';
+export const VERSIONE = '1.1.0';
 const TAG = [['🔥', 'Novità Top'], ['💰', 'Promo'], ['🤝', 'Da ricontattare'], ['🛒', 'Da ordinare']];
 const app = document.getElementById('app'), avvisi = document.getElementById('avvisi'), dlg = document.getElementById('dialogo');
 const S = new Map(), V = new Map();
@@ -21,7 +21,6 @@ const mini = (l) => (l.length ? `<span class="mini">${l.map((t) => `<span>${em(e
 const tagHtml = (l) => `<div class="tags">${[...new Set([...TAG.map((t) => t[1]), ...l])].map((t) => `<button type="button" class="tag" data-a="tag" data-v="${esc(t)}" aria-pressed="${l.includes(t)}">${em(emo(t))}${esc(t)}</button>`).join('')}</div>`;
 const plur = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const vociDi = (id) => [...V.values()].filter((v) => v.stand === id).sort((a, b) => a.ts - b.ts);
-const luogo = (s) => [s.pad && 'Pad. ' + s.pad, s.num].filter(Boolean).join(', ');
 const daCopiare = () => [...S.values()].filter((s) => s.agg > copia);
 
 function avviso(t, { bottone, fai, ms = 4000 } = {}) {
@@ -119,7 +118,7 @@ const PAGINE = {
     const s = S.get(id); if (!s) return cambia('#/');
     const l = vociDi(id), agg = s.agg ? `Aggiornato: ${giorno(s.agg).slice(0, 5)}, ${ora(s.agg)}` : '';
     app.innerHTML = `<header>${alto('#/', `${s.agg ? statoStand(s) : ''}<button type="button" class="ic" aria-label="Modifica lo stand" data-a="vai" data-v="#/modifica/${id}">${ic('penna')}</button>`)}
-      <h1>${esc(s.nome)}</h1><p class="meta">${esc([luogo(s), s.reparto, agg].filter(Boolean).join(' • '))}</p>${tagHtml(s.tags)}</header>
+      <h1>${esc(s.nome)}</h1><p class="meta">${agg}</p>${tagHtml(s.tags)}</header>
       <main class="${l.length ? 'crono' : ''}">${l.length ? `<div class="filo">${l.map(cardVoce).join('')}</div>` : '<div class="vuoto"><strong>Ancora nessun appunto</strong><span>Scatta una foto, registra un vocale o scrivi una nota con i pulsanti in basso.</span></div>'}</main>
       <footer id="piede">${piedeStand()}</footer>`;
     const m = app.querySelector('main'); m.scrollTop = m.scrollHeight;
@@ -144,7 +143,7 @@ function elenco() {
   const per = new Map(); for (const v of V.values()) per.has(v.stand) ? per.get(v.stand).push(v) : per.set(v.stand, [v]);
   const vis = (s) => per.has(s.id), tagDi = (s) => new Set([...s.tags, ...(per.get(s.id) || []).flatMap((v) => v.tags)]);
   const nv = tutte.filter(vis).length;
-  const tr = (s) => { const t = norm([s.nome, 'pad ' + s.pad, s.num, s.reparto, ...tagDi(s), ...(per.get(s.id) || []).map((v) => v.testo)].join(' ')); return parole.every((p) => t.includes(p)); };
+  const tr = (s) => { const t = norm([s.nome, ...tagDi(s), ...(per.get(s.id) || []).map((v) => v.testo)].join(' ')); return parole.every((p) => t.includes(p)); };
   let l = tutte.filter((s) => (filtro.stato === 'tutti' || vis(s) === (filtro.stato === 'visitati')) && (!filtro.tag || tagDi(s).has(filtro.tag)));
   const base = l; l = l.filter(tr);
   let forse = false;
@@ -156,7 +155,7 @@ function elenco() {
   const card = (s) => {
     const v = per.get(s.id) || [], f = v.filter((x) => x.foto).length, a = v.filter((x) => x.audio).length, n = v.filter((x) => x.tipo === 'nota').length;
     const q = [f && `${f} foto`, a && plur(a, 'vocale', 'vocali'), n && plur(n, 'nota', 'note')].filter(Boolean).join(', ');
-    return `<button type="button" class="card st" data-a="vai" data-v="#/stand/${s.id}"><span class="r"><strong>${esc(s.nome)}</strong>${v.length ? statoStand(s) : '<span class="dv">Da visitare</span>'}</span><small>${esc([luogo(s), s.reparto, q].filter(Boolean).join(' • ')) || 'Posizione da scrivere'}</small>${mini([...tagDi(s)])}</button>`;
+    return `<button type="button" class="card st" data-a="vai" data-v="#/stand/${s.id}"><span class="r"><strong>${esc(s.nome)}</strong>${v.length ? statoStand(s) : '<span class="dv">Da visitare</span>'}</span>${q ? `<small>${q}</small>` : ''}${mini([...tagDi(s)])}</button>`;
   };
   app.querySelector('#lista').innerHTML = (forse ? '<p class="meta">Nessun nome uguale. Forse cercavi:</p>' : '') + l.map(card).join('') + (l.length ? '' : !S.size
     ? `<div class="vuoto"><strong>Il taccuino è vuoto</strong><span>Carica l'elenco degli stand prima della fiera, oppure aggiungili uno alla volta.</span><button type="button" class="b v" data-a="vai" data-v="#/importa">Carica l'elenco</button>${installa ? '<button type="button" class="b" data-a="installa">Installa sul telefono</button>' : ''}</div>`
@@ -165,20 +164,20 @@ function elenco() {
 
 function moduloStand(s) {
   const c = (id, l, v, x = '') => `<label class="c" for="${id}">${l}<input id="${id}" value="${esc(v)}" autocomplete="off" maxlength="120" ${x}></label>`;
-  const b = s || bozza || { nome: '', pad: '', num: '', reparto: '' };
-  app.innerHTML = `<header>${alto(s ? '#/stand/' + s.id : '#/')}<h1>${s ? 'Modifica Stand' : 'Nuovo Stand'}</h1><p class="meta">${s ? esc(s.nome) : 'Basta il nome, il resto dopo'}</p></header>
-    <main>${c('nome', 'Nome espositore', b.nome)}<div id="doppi"></div><div class="due">${c('pad', 'Padiglione', b.pad)}${c('num', 'Stand', b.num)}</div>${c('reparto', 'Reparto', b.reparto, 'list="reparti"')}<datalist id="reparti">${[...new Set([...S.values()].map((x) => x.reparto).filter(Boolean))].map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
+  const b = s || bozza || { nome: '' };
+  app.innerHTML = `<header>${alto(s ? '#/stand/' + s.id : '#/')}<h1>${s ? 'Modifica Stand' : 'Nuovo Stand'}</h1><p class="meta">${s ? esc(s.nome) : 'Basta il nome'}</p></header>
+    <main>${c('nome', 'Nome espositore', b.nome)}<div id="doppi"></div>
     ${s ? `<button type="button" class="b p" data-a="eliminaStand" data-v="${s.id}">Elimina lo stand</button>` : ''}</main>
     <footer><button type="button" class="b v" data-a="salvaStand" data-v="${s?.id || ''}">${s ? 'Salva' : 'Salva stand'}</button></footer>`;
   const n = app.querySelector('#nome');
   const guarda = () => {
     const l = simili(n.value, [...S.values()], s?.id).slice(0, 3);
-    app.querySelector('#doppi').innerHTML = l.length ? `<div class="avv"><p><strong>Forse c'è già.</strong></p>${l.map((x) => `<button type="button" class="b p" data-a="apriDoppio" data-v="${x.id}">Apri ${esc(x.nome)}${luogo(x) ? ', ' + esc(luogo(x)) : ''}</button>`).join('')}</div>` : '';
+    app.querySelector('#doppi').innerHTML = l.length ? `<div class="avv"><p><strong>Forse c'è già.</strong></p>${l.map((x) => `<button type="button" class="b p" data-a="apriDoppio" data-v="${x.id}">Apri ${esc(x.nome)}</button>`).join('')}</div>` : '';
   };
   n.addEventListener('input', guarda); if (n.value) guarda();
   if (!s) { app.querySelector('main').addEventListener('input', () => { bozza = campiStand(); }); n.focus(); }
 }
-const campiStand = () => Object.fromEntries(['nome', 'pad', 'num', 'reparto'].map((k) => [k, app.querySelector('#' + k).value.replace(/\s+/g, ' ').trim()]));
+const campiStand = () => ({ nome: app.querySelector('#nome').value.replace(/\s+/g, ' ').trim() });
 
 function paginaVoce(id) {
   const v = V.get(id); if (!v) return cambia('#/');
@@ -291,19 +290,19 @@ const faiCopia = prova(async () => {
 function paginaImporta() {
   app.innerHTML = `<header>${alto('#/esporta')}<h1>Carica elenco</h1><p class="meta">Prima della fiera, dal telefono</p></header>
     <main><button type="button" class="b n" data-a="scegliElenco">Scegli un file Excel o CSV</button><input type="file" id="elenco" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-    <label class="c" for="incolla">Oppure incolla l'elenco<textarea id="incolla" rows="3" placeholder="Nome; padiglione; stand; reparto"></textarea></label><div id="anteprima" style="display:flex;flex-direction:column;gap:14px"></div>
+    <label class="c" for="incolla">Oppure incolla l'elenco<textarea id="incolla" rows="3" placeholder="Un espositore per riga"></textarea></label><div id="anteprima" style="display:flex;flex-direction:column;gap:14px"></div>
     <p class="pie">Se lo ricarichi, foto e note già prese restano.</p></main><footer><button type="button" class="b v" data-a="caricaElenco" disabled>Carica</button></footer>`;
   importa = null;
   const f = app.querySelector('#elenco');
   f.onchange = prova(async () => { if (!f.files[0]) return; const r = await leggiFileElenco(f.files[0]); f.value = ''; anteprima(elencoDaRighe(r)); });
   app.querySelector('#incolla').addEventListener('input', (e) => anteprima(elencoDaRighe(leggiTesto(e.target.value))));
 }
-const kS = (s) => norm(s.nome) + '|' + norm(s.num);
+const kS = (s) => norm(s.nome);
 function anteprima(l) {
   const visti = new Set(), pul = l.filter((x) => !visti.has(kS(x)) && visti.add(kS(x)));
   const miei = [...S.values()], nuovi = [], agg = [], coppie = [];
   for (const x of pul) {
-    const c = miei.find((s) => kS(s) === kS(x)) || miei.find((s) => norm(s.nome) === norm(x.nome) && (!s.num || !x.num));
+    const c = miei.find((s) => kS(s) === kS(x));
     c ? agg.push([c, x]) : nuovi.push(x);
   }
   const altri = [...miei.map((s) => ({ s, vecchio: 1 })), ...nuovi.map((s) => ({ s }))];
@@ -311,11 +310,11 @@ function anteprima(l) {
   importa = { nuovi, agg, scarta: new Set(), coppie };
   const e = app.querySelector('#anteprima');
   if (!pul.length) { e.innerHTML = '<p class="avv">Non trovo nomi di stand. Serve una colonna con il nome dell\'espositore.</p>'; }
-  else e.innerHTML = `<section class="card" style="padding:12px 6px 6px"><h2 style="margin:0 8px 6px">${plur(pul.length, 'stand trovato', 'stand trovati')}</h2><p class="pie" style="margin:0 8px 6px">${nuovi.length} nuovi, ${agg.length} già presenti${l.length > pul.length ? `, ${l.length - pul.length} righe ripetute` : ''}.</p><div class="tab"><table><thead><tr><th>Nome</th><th>Pad.</th><th>Stand</th><th>Reparto</th></tr></thead><tbody>${pul.slice(0, 6).map((x) => `<tr><td>${esc(x.nome)}</td><td>${esc(x.pad)}</td><td>${esc(x.num)}</td><td>${esc(x.reparto)}</td></tr>`).join('')}</tbody></table></div></section>
-    ${coppie.length ? `<section class="avv"><p><strong>${plur(coppie.length, 'nome quasi uguale', 'nomi quasi uguali')}.</strong> Togli la spunta a quelli da non caricare.</p>${coppie.map(([x, y], i) => `<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" checked data-doppio="${i}" style="width:22px;height:22px;flex:none"><span>${esc(x.nome)}${x.num ? ' (' + esc(x.num) + ')' : ''}, simile a ${esc(y.nome)}${y.num ? ' (' + esc(y.num) + ')' : ''}</span></label>`).join('')}</section>` : ''}`;
+  else e.innerHTML = `<section class="card" style="padding:12px 6px 6px"><h2 style="margin:0 8px 6px">${plur(pul.length, 'stand trovato', 'stand trovati')}</h2><p class="pie" style="margin:0 8px 6px">${nuovi.length} nuovi, ${agg.length} già presenti${l.length > pul.length ? `, ${l.length - pul.length} righe ripetute` : ''}.</p><div class="tab"><table><thead><tr><th>Nome</th></tr></thead><tbody>${pul.slice(0, 6).map((x) => `<tr><td>${esc(x.nome)}</td></tr>`).join('')}</tbody></table></div></section>
+    ${coppie.length ? `<section class="avv"><p><strong>${plur(coppie.length, 'nome quasi uguale', 'nomi quasi uguali')}.</strong> Togli la spunta a quelli da non caricare.</p>${coppie.map(([x, y], i) => `<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" checked data-doppio="${i}" style="width:22px;height:22px;flex:none"><span>${esc(x.nome)}, simile a ${esc(y.nome)}</span></label>`).join('')}</section>` : ''}`;
   bottoneElenco();
 }
-function bottoneElenco() { const b = app.querySelector('[data-a=caricaElenco]'), n = importa.nuovi.length - importa.scarta.size + importa.agg.length; b.disabled = !n; b.textContent = n ? `Carica ${n} stand` : 'Carica'; }
+function bottoneElenco() { const b = app.querySelector('[data-a=caricaElenco]'), n = importa.nuovi.length - importa.scarta.size; b.disabled = !n; b.textContent = n ? `Carica ${n} stand` : 'Carica'; }
 app.addEventListener('change', (e) => { const i = e.target.dataset?.doppio; if (i === undefined) return; const x = importa.coppie[i][0]; e.target.checked ? importa.scarta.delete(x) : importa.scarta.add(x); bottoneElenco(); });
 
 const AZIONI = {
@@ -323,7 +322,7 @@ const AZIONI = {
   stato: (v) => { filtro.stato = v; elenco(); }, ftag: (v) => { filtro.tag = filtro.tag === v ? '' : v; elenco(); },
   svuota: () => { filtro.testo = ''; const c = app.querySelector('#cerca'); c.value = ''; elenco(); c.focus(); },
   azzera: () => { Object.assign(filtro, { testo: '', stato: 'tutti', tag: '' }); disegna(); },
-  nuovo: () => { bozza = { nome: S.size && filtro.testo && !/^\d/.test(filtro.testo) ? filtro.testo.trim() : '', pad: '', num: '', reparto: '' }; vai('#/nuovo'); },
+  nuovo: () => { bozza = { nome: S.size && filtro.testo && !/^\d/.test(filtro.testo) ? filtro.testo.trim() : '' }; vai('#/nuovo'); },
   apriDoppio: (v) => { bozza = null; cambia('#/stand/' + v); },
   async salvaStand(id) {
     const c = campiStand(); if (!c.nome) { app.querySelector('#nome').focus(); throw new Error('Scrivi almeno il nome'); }
@@ -363,9 +362,8 @@ const AZIONI = {
   esporta: () => faiCopia(), ripristina: () => app.querySelector('#copia').click(), scegliElenco: () => app.querySelector('#elenco').click(),
   async caricaElenco() {
     const t = Date.now(), nuovi = importa.nuovi.filter((x) => !importa.scarta.has(x)).map((x) => ({ id: nuovoId(), tags: [], creato: t, agg: 0, ...x }));
-    const agg = importa.agg.map(([c, x]) => ({ ...c, pad: x.pad || c.pad, num: x.num || c.num, reparto: x.reparto || c.reparto }));
-    await scrivi([...nuovi, ...agg].map((s) => ['put', 'stand', s]));
-    [...nuovi, ...agg].forEach((s) => S.set(s.id, s)); importa = null;
+    await scrivi(nuovi.map((s) => ['put', 'stand', s]));
+    nuovi.forEach((s) => S.set(s.id, s)); importa = null;
     avviso(`${nuovi.length} stand caricati.`); history.replaceState({ d: 0 }, '', '#/'); disegna();
   },
   async installa() { const i = installa; installa = null; await i?.prompt(); disegna(); },

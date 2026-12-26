@@ -19,7 +19,7 @@ export async function esporta(avanti) {
   const nomi = new Map();
   for (const v of voci) {
     const s = per.get(v.stand); if (!s) continue;
-    const d = new Date(v.ts), base = [nomeFile(s.nome), nomeFile(s.num || 'x', 12), `${d.getFullYear()}${due(d.getMonth() + 1)}${due(d.getDate())}-${due(d.getHours())}${due(d.getMinutes())}`].join('_');
+    const d = new Date(v.ts), base = [nomeFile(s.nome), `${d.getFullYear()}${due(d.getMonth() + 1)}${due(d.getDate())}-${due(d.getHours())}${due(d.getMinutes())}`].join('_');
     const n = {};
     if (v.foto) piano.push([(n.foto = libero('foto/' + base, 'jpg')), v.foto, v, 'foto']);
     if (v.audio) piano.push([(n.audio = libero('vocali/' + base, estensione(v.audio.mime))), v.audio.file, v, 'audio']);
@@ -33,16 +33,16 @@ export async function esporta(avanti) {
       else { mancanti.push(nome); delete nomi.get(v.id)[campo]; }
     }
     const buone = voci.filter((v) => per.has(v.stand));
-    const righe = [['Stand', 'Padiglione', 'N. stand', 'Reparto', 'Etichette stand', 'Tipo', 'Giorno', 'Ora', 'Commento', 'Etichette', 'Foto', 'Vocale', 'Durata vocale']];
+    const righe = [['Stand', 'Etichette stand', 'Tipo', 'Giorno', 'Ora', 'Commento', 'Etichette', 'Foto', 'Vocale', 'Durata vocale']];
     for (const s of stand) for (const v of buone.filter((x) => x.stand === s.id)) {
       const n = nomi.get(v.id);
-      righe.push([s.nome, s.pad, s.num, s.reparto, s.tags.join(', '), TIPI[v.tipo], giorno(v.ts), ora(v.ts), v.testo, v.tags.join(', '),
+      righe.push([s.nome, s.tags.join(', '), TIPI[v.tipo], giorno(v.ts), ora(v.ts), v.testo, v.tags.join(', '),
         n.foto ? { t: 'Apri foto', link: n.foto } : '', n.audio ? { t: 'Ascolta', link: n.audio } : '', v.audio ? durataTesto(v.audio.dur) : '']);
     }
     const conta = (s, f) => buone.filter((v) => v.stand === s.id && f(v)).length;
-    const elenco = [['Stand', 'Padiglione', 'N. stand', 'Reparto', 'Etichette', 'Visitato', 'Foto', 'Vocali', 'Note'],
-      ...stand.map((s) => [s.nome, s.pad, s.num, s.reparto, s.tags.join(', '), conta(s, () => 1) ? 'Sì' : 'No', conta(s, (v) => v.foto), conta(s, (v) => v.audio), conta(s, (v) => v.tipo === 'nota')])];
-    yield { nome: 'Taccuino.xlsx', dati: await creaExcel([{ nome: 'Appunti', larghezze: [28, 11, 11, 18, 24, 9, 12, 8, 50, 24, 12, 12, 14], righe }, { nome: 'Stand', larghezze: [32, 11, 11, 20, 28, 10, 8, 8, 8], righe: elenco }]) };
+    const elenco = [['Stand', 'Etichette', 'Visitato', 'Foto', 'Vocali', 'Note'],
+      ...stand.map((s) => [s.nome, s.tags.join(', '), conta(s, () => 1) ? 'Sì' : 'No', conta(s, (v) => v.foto), conta(s, (v) => v.audio), conta(s, (v) => v.tipo === 'nota')])];
+    yield { nome: 'Taccuino.xlsx', dati: await creaExcel([{ nome: 'Appunti', larghezze: [28, 24, 9, 12, 8, 50, 24, 12, 12, 14], righe }, { nome: 'Stand', larghezze: [32, 28, 10, 8, 8, 8], righe: elenco }]) };
     yield { nome: 'Sfoglia.html', dati: pagina(stand, buone, nomi, creato) };
     yield { nome: 'dati.json', dati: JSON.stringify({ app: 'taccuino-fiera', formato: 1, creato, stand, voci: buone.map((v) => ({ ...v, nomi: nomi.get(v.id) })) }) };
   }
@@ -56,7 +56,7 @@ export async function esporta(avanti) {
 
 function pagina(stand, voci, nomi, creato) {
   const v = (x) => { const n = nomi.get(x.id); return `<article>${n.foto ? `<a href="${n.foto}"><img loading="lazy" src="${n.foto}" alt=""></a>` : ''}<p><small>${TIPI[x.tipo]}, ${giorno(x.ts)} ${ora(x.ts)}${x.tags.length ? ' · ' + esc(x.tags.join(', ')) : ''}</small></p>${x.testo ? `<p class="t">${esc(x.testo)}</p>` : ''}${n.audio ? `<audio controls preload="none" src="${n.audio}"></audio>` : ''}</article>`; };
-  return `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Taccuino fiera</title><style>body{max-width:1100px;margin:0 auto;padding:24px;font:16px/1.45 'Segoe UI',Roboto,sans-serif;color:#111827;background:#f8f9fa}h2{margin:32px 0 4px}small{color:#4b5563}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:12px}article{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px}img{width:100%;height:220px;object-fit:contain;background:#111827;border-radius:8px}audio{width:100%}p{margin:6px 0}.t{white-space:pre-wrap}</style><h1>Taccuino fiera</h1><p>Copia del ${giorno(creato)} alle ${ora(creato)}. Se foto e vocali non si aprono, estrai prima tutto lo zip in una cartella.</p>${stand.map((s) => [s, voci.filter((x) => x.stand === s.id)]).filter(([s, l]) => l.length || s.tags.length).map(([s, l]) => `<h2>${esc(s.nome)}</h2><small>${esc([s.pad && 'Pad. ' + s.pad, s.num, s.reparto, s.tags.join(', ')].filter(Boolean).join(' · '))}</small><div class="g">${l.map(v).join('')}</div>`).join('')}</html>`;
+  return `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Taccuino fiera</title><style>body{max-width:1100px;margin:0 auto;padding:24px;font:16px/1.45 'Segoe UI',Roboto,sans-serif;color:#111827;background:#f8f9fa}h2{margin:32px 0 4px}small{color:#4b5563}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:12px}article{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px}img{width:100%;height:220px;object-fit:contain;background:#111827;border-radius:8px}audio{width:100%}p{margin:6px 0}.t{white-space:pre-wrap}</style><h1>Taccuino fiera</h1><p>Copia del ${giorno(creato)} alle ${ora(creato)}. Se foto e vocali non si aprono, estrai prima tutto lo zip in una cartella.</p>${stand.map((s) => [s, voci.filter((x) => x.stand === s.id)]).filter(([s, l]) => l.length || s.tags.length).map(([s, l]) => `<h2>${esc(s.nome)}</h2><small>${esc(s.tags.join(', '))}</small><div class="g">${l.map(v).join('')}</div>`).join('')}</html>`;
 }
 
 // Aggiunge ciò che manca e aggiorna ciò che nel file è più recente. Non cancella niente.
@@ -66,13 +66,13 @@ export async function ripristina(file, avanti) {
   if (g?.app !== 'taccuino-fiera' || g.formato !== 1 || !Array.isArray(g.stand) || !Array.isArray(g.voci)) throw new Error('Non è una copia del Taccuino');
   const miei = await tutti('stand'), mieVoci = new Map((await tutti('voci')).map((v) => [v.id, v]));
   const vuoto = !mieVoci.size;
-  const perId = new Map(miei.map((s) => [s.id, s])), k = (s) => norm(s.nome) + '|' + norm(s.num), perNome = new Map(miei.map((s) => [k(s), s]));
+  const perId = new Map(miei.map((s) => [s.id, s])), k = (s) => norm(s.nome), perNome = new Map(miei.map((s) => [k(s), s]));
   const id = new Map(), ops = [];
   const T = (x) => String(x ?? ''), L = (x) => (Array.isArray(x) ? x.map(T) : []);
   for (const s of g.stand) {
     const c = perId.get(s.id) || perNome.get(k(s));
     id.set(s.id, c?.id || T(s.id));
-    if (!c || s.agg > c.agg) ops.push(['put', 'stand', { id: c?.id || T(s.id), nome: T(s.nome), pad: T(s.pad), num: T(s.num), reparto: T(s.reparto), tags: L(s.tags), creato: +s.creato || g.creato, agg: +s.agg || 0 }]);
+    if (!c || s.agg > c.agg) ops.push(['put', 'stand', { id: c?.id || T(s.id), nome: T(s.nome), tags: L(s.tags), creato: +s.creato || g.creato, agg: +s.agg || 0 }]);
   }
   if (ops.length) await scrivi(ops);
   let fatte = 0, nuove = 0, saltate = 0;
